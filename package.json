@@ -1,0 +1,27 @@
+{
+  "name": "solrisk-terminal",
+  "version": "1.0.0",
+  "description": "Solana Trading Risk, Backtesting & Risk-Guarded Paper-Trading Terminal powered by CoinGecko API and Solana Mainnet RPC",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "solana",
+    "coingecko",
+    "trading",
+    "risk-management",
+    "backtesting",
+    "paper-trading",
+    "defi"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

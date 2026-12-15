@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolRisk Terminal — Solana Quant Risk, Backtesting & Paper Desk</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">SR</div>
+        <div>
+          <h1>SolRisk Terminal</h1>
+          <p class="subtitle">Solana Quant Risk, Backtesting &amp; Guarded Paper Desk</p>
+        </div>
+      </div>
+
+      <div class="status-pills">
+        <span id="solanaSlotPill" class="pill">
+          <span class="dot"></span>
+          Solana RPC: Connecting...
+        </span>
+        <span id="cgSourcePill" class="pill">
+          CoinGecko Feed: Syncing...
+        </span>
+        <a
+          class="cg-attribution"
+          href="https://www.coingecko.com?utm_source=solrisk-terminal&utm_medium=referral"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Data powered by CoinGecko
+        </a>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="markets">1. Markets &amp; Liquidity Risk</button>
+      <button class="tab-btn" data-tab="backtest">2. Backtester &amp; Risk Math</button>
+      <button class="tab-btn" data-tab="paper">3. Risk-Guarded Paper Desk</button>
+      <button class="tab-btn" data-tab="wallet">4. Solana Wallet Risk Audit</button>
+    </nav>
+
+    <!-- TAB 1: MARKETS -->
+    <section id="tab-markets" class="tab-panel active">
+      <div class="panel-header">
+        <div>
+          <h2>Solana Ecosystem Liquidity &amp; Risk Scanner</h2>
+          <p class="muted">Live market data, 7d price curves, and liquidity depth tiers from CoinGecko API</p>
+        </div>
+        <div class="actions">
+          <input id="marketSearch" class="input compact" type="text" placeholder="Filter symbol or name (e.g. SOL, JUP)..." />
+          <button id="refreshMarketsBtn" class="btn secondary">Refresh Feed</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="marketKpis">
+        <div class="kpi-card">
+          <div class="kpi-label">SOL Spot Price</div>
+          <div id="kpiSolPrice" class="kpi-value">--</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Tracked Solana Assets</div>
+          <div id="kpiAssetCount" class="kpi-value">--</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">24h Ecosystem Volume</div>
+          <div id="kpiTotalVol" class="kpi-value">--</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Deep Liquidity Pairs</div>
+          <div id="kpiDeepCount" class="kpi-value">--</div>
+        </div>
+      </div>
+
+      <div class="card table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Asset</th>
+              <th>Price (USD)</th>
+              <th>24h %</th>
+              <th>7d %</th>
+              <th>24h Volume</th>
+              <th>7d Curve</th>
+              <th>Liquidity Risk</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="marketsTableBody">
+            <tr><td colspan="8" class="center muted">Loading live Solana ecosystem markets...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: BACKTESTER -->
+    <section id="tab-backtest" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Strategy Backtester &amp; Quantitative Risk Engine</h2>
+          <p class="muted">Tests SMA Crossover, RSI Mean Reversion, or DCA with slippage, fees &amp; stop-loss on CoinGecko history</p>
+        </div>
+      </div>
+
+      <div class="card form-grid">
+        <div class="field">
+          <label for="btCoin">Solana Token</label>
+          <select id="btCoin" class="input">
+            <option value="solana">Solana (SOL)</option>
+            <option value="jupiter-exchange-solana">Jupiter (JUP)</option>
+            <option value="raydium">Raydium (RAY)</option>
+            <option value="bonk">Bonk (BONK)</option>
+            <option value="jito-governance-token">Jito (JTO)</option>
+            <option value="pyth-network">Pyth Network (PYTH)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="btDays">Lookback Horizon</label>
+          <select id="btDays" class="input">
+            <option value="14">14 Days</option>
+            <option value="30" selected>30 Days</option>
+            <option value="90">90 Days</option>
+            <option value="180">180 Days</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="btStrategy">Strategy</label>
+          <select id="btStrategy" class="input">
+            <option value="sma_crossover" selected>SMA Crossover (Trend)</option>
+            <option value="rsi_mean_reversion">RSI Mean Reversion</option>
+            <option value="dca">Dollar-Cost Averaging (DCA)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="btCapital">Initial Capital ($)</label>
+          <input id="btCapital" class="input" type="number" value="10000" min="100" step="100" />
+        </div>
+        <div class="field">
+          <label for="btStopLoss">Stop-Loss (%)</label>
+          <input id="btStopLoss" class="input" type="number" value="8" min="0" max="50" step="1" />
+        </div>
+        <div class="field">
+          <label for="btSlippage">Slippage (bps)</label>
+          <input id="btSlippage" class="input" type="number" value="15" min="0" max="250" step="5" />
+        </div>
+        <div class="field align-end">
+          <button id="runBacktestBtn" class="btn primary full">Run Backtest</button>
+        </div>
+      </div>
+
+      <div id="btBanner" class="banner hidden"></div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Final Equity / Return</div>
+          <div id="btReturn" class="kpi-value">--</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Buy &amp; Hold Benchmark</div>
+          <div id="btBench" class="kpi-value">--</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Max Drawdown</div>
+          <div id="btDrawdown" class="kpi-value">--</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Sharpe / 95% VaR</div>
+          <div id="btSharpeVar" class="kpi-value">--</div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="card-head">
+            <h3>Equity Curve vs. Buy &amp; Hold</h3>
+            <span id="btMeta" class="muted small"></span>
+          </div>
+          <canvas id="equityCanvas" width="640" height="270"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Underwater Drawdown (%)</h3>
+            <span id="btTradeStats" class="muted small"></span>
+          </div>
+          <canvas id="drawdownCanvas" width="640" height="270"></canvas>
+        </div>
+      </div>
+
+      <div class="card table-wrap" style="margin-top: 16px;">
+        <h3 style="margin-top: 0;">Executed Simulated Trades</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Side</th>
+              <th>Exec Price</th>
+              <th>Units</th>
+              <th>Notional (USD)</th>
+              <th>Realized PnL</th>
+            </tr>
+          </thead>
+          <tbody id="btTradesBody">
+            <tr><td colspan="6" class="center muted">Run a backtest to view trade executions.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: PAPER DESK -->
+    <section id="tab-paper" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Risk-Guarded Paper Trading Desk</h2>
+          <p class="muted">Enforces pre-trade max position exposure, liquidity floor, and slippage guardrails before execution</p>
+        </div>
+        <button id="resetPaperBtn" class="btn secondary">Reset $10,000 Desk</button>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Account Equity</div>
+          <div id="paperEquity" class="kpi-value">$10,000.00</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Available Virtual USDC</div>
+          <div id="paperCash" class="kpi-value">$10,000.00</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Positions Value</div>
+          <div id="paperPosVal" class="kpi-value">$0.00</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Net PnL</div>
+          <div id="paperPnl" class="kpi-value">$0.00 (0.00%)</div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3>Submit Guarded Paper Order</h3>
+          <div class="field">
+            <label for="paperCoin">Solana Asset</label>
+            <select id="paperCoin" class="input">
+              <option value="solana">Solana (SOL)</option>
+              <option value="jupiter-exchange-solana">Jupiter (JUP)</option>
+              <option value="raydium">Raydium (RAY)</option>
+              <option value="bonk">Bonk (BONK)</option>
+              <option value="jito-governance-token">Jito (JTO)</option>
+            </select>
+          </div>
+          <div class="two-col-tight">
+            <div class="field">
+              <label for="paperSide">Side</label>
+              <select id="paperSide" class="input">
+                <option value="buy">BUY</option>
+                <option value="sell">SELL</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="paperAmount">Order Size (USD)</label>
+              <input id="paperAmount" class="input" type="number" value="1000" min="10" step="50" />
+            </div>
+          </div>
+          <button id="submitPaperOrderBtn" class="btn primary full">Check Guardrails &amp; Execute</button>
+          <div id="paperOrderFeedback" class="guardrail-box muted">
+            Try $1,000 (passes 25% cap) or $5,000 (blocked by Pre-Trade Risk Guardrail).
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Pre-Trade Risk Guardrails</h3>
+          <div class="field">
+            <label for="limitMaxPos">Max Single-Asset Exposure (%)</label>
+            <input id="limitMaxPos" class="input" type="number" value="25" min="5" max="100" />
+          </div>
+          <div class="field">
+            <label for="limitMaxSlip">Max Allowed Slippage (bps)</label>
+            <input id="limitMaxSlip" class="input" type="number" value="75" min="10" max="500" />
+          </div>
+          <div class="field">
+            <label for="limitMinVol">Min 24h Liquidity Volume ($)</label>
+            <input id="limitMinVol" class="input" type="number" value="500000" min="0" step="100000" />
+          </div>
+          <button id="saveLimitsBtn" class="btn secondary full">Update Risk Guardrails</button>
+        </div>
+      </div>
+
+      <div class="two-col" style="margin-top: 16px;">
+        <div class="card table-wrap">
+          <h3 style="margin-top: 0;">Open Positions (Live Mark-to-Market)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Asset</th>
+                <th>Units</th>
+                <th>Avg Entry</th>
+                <th>Live Price</th>
+                <th>Value</th>
+                <th>Unrealized PnL</th>
+              </tr>
+            </thead>
+            <tbody id="paperPositionsBody">
+              <tr><td colspan="6" class="center muted">No open positions yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card table-wrap">
+          <h3 style="margin-top: 0;">Guardrail &amp; Execution Log</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Side / Asset</th>
+                <th>Size</th>
+                <th>Status</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="paperOrdersBody">
+              <tr><td colspan="4" class="center muted">No orders submitted yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: WALLET AUDIT -->
+    <section id="tab-wallet" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Solana Mainnet Wallet Risk Audit</h2>
+          <p class="muted">Reads live SOL &amp; SPL balances via Solana Mainnet RPC, prices via CoinGecko, and calculates HHI concentration risk</p>
+        </div>
+      </div>
+
+      <div class="card wallet-controls">
+        <input
+          id="walletAddressInput"
+          class="input"
+          type="text"
+          placeholder="Paste any Solana mainnet address (Base58)..."
+          value="vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg"
+        />
+        <button id="auditWalletBtn" class="btn primary">Audit On-Chain Risk</button>
+        <button id="connectPhantomBtn" class="btn secondary">Connect Phantom / Solflare</button>
+      </div>
+
+      <div id="walletStatusMsg" class="banner hidden"></div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Valued Holdings</div>
+          <div id="walTotalUsd" class="kpi-value">--</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">HHI Concentration (0–10,000)</div>
+          <div id="walHhi" class="kpi-value">--</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Top Asset Weight</div>
+          <div id="walTopWeight" class="kpi-value">--</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Concentration Grade</div>
+          <div id="walGrade" class="kpi-value">--</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <h3 style="margin-top: 0;">Risk Alerts</h3>
+        <ul id="walAlerts" class="alerts-list">
+          <li class="muted">Run an audit to inspect concentration and 24h volatility alerts.</li>
+        </ul>
+      </div>
+
+      <div class="card table-wrap">
+        <h3 style="margin-top: 0;">On-Chain SOL &amp; SPL Holdings (Mainnet RPC + CoinGecko Pricing)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Token</th>
+              <th>Mint / Network</th>
+              <th>Balance</th>
+              <th>CoinGecko Price</th>
+              <th>24h %</th>
+              <th>USD Value</th>
+            </tr>
+          </thead>
+          <tbody id="walHoldingsBody">
+            <tr><td colspan="6" class="center muted">Click "Audit On-Chain Risk" to inspect live Solana mainnet holdings.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>SolRisk Terminal · Real-time Solana Trading Risk &amp; Backtesting</span>
+      <span>
+        Market &amp; historical data powered by
+        <a
+          href="https://www.coingecko.com?utm_source=solrisk-terminal&utm_medium=referral"
+          target="_blank"
+          rel="noopener noreferrer"
+        >CoinGecko</a>
+        · On-chain state via Solana Mainnet JSON-RPC
+      </span>
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
