@@ -9,6 +9,7 @@ const {
   executePaperTrade,
   resetPaperAccount,
 } = require('./paperTrading');
+const { paperSession } = require('./sessions');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -97,9 +98,11 @@ app.get('/api/wallet/:address', async (req, res) => {
   }
 });
 
-app.get('/api/paper/state', async (_req, res) => {
+app.use('/api/paper', paperSession);
+
+app.get('/api/paper/state', async (req, res) => {
   try {
-    return res.json(await getPaperState());
+    return res.json(await getPaperState(req.paperAccount));
   } catch (err) {
     return res.status(502).json({ error: err.message });
   }
@@ -107,7 +110,7 @@ app.get('/api/paper/state', async (_req, res) => {
 
 app.post('/api/paper/limits', (req, res) => {
   try {
-    const updated = updatePaperLimits(req.body ?? {});
+    const updated = updatePaperLimits(req.paperAccount, req.body ?? {});
     return res.json({ limits: updated });
   } catch (err) {
     return res.status(400).json({ error: err.message });
@@ -116,29 +119,34 @@ app.post('/api/paper/limits', (req, res) => {
 
 app.post('/api/paper/trade', async (req, res) => {
   try {
-    const result = await executePaperTrade(req.body ?? {});
+    const result = await executePaperTrade(req.paperAccount, req.body ?? {});
     return res.status(result.executed ? 200 : 422).json(result);
   } catch (err) {
     return res.status(400).json({ error: err.message });
   }
 });
 
-app.post('/api/paper/reset', async (_req, res) => {
+app.post('/api/paper/reset', async (req, res) => {
   try {
-    return res.json(await resetPaperAccount());
+    return res.json(await resetPaperAccount(req.paperAccount));
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 });
 
 // Solana Actions / Blink metadata endpoint for quick pre-trade SOL risk check
-app.get('/api/actions/risk-check', async (_req, res) => {
+app.get('/api/actions/risk-check', async (req, res) => {
+  const amountUsd = req.query.amount === undefined ? 1000 : Number(req.query.amount);
+  if (!Number.isFinite(amountUsd) || amountUsd <= 0) {
+    return res.status(400).json({ error: 'amount must be a positive number of US dollars.' });
+  }
+
   try {
     const { markets } = await getSolanaMarkets(5);
     const sol = markets.find((m) => m.id === 'solana') || markets[0];
     const check = evaluatePreTradeRisk({
       side: 'buy',
-      notionalUsd: 1000,
+      notionalUsd: amountUsd,
       portfolioEquityUsd: 10000,
       volume24hUsd: sol?.volume24hUsd || 0,
       change24hPct: sol?.change24hPct || 0,
@@ -147,7 +155,7 @@ app.get('/api/actions/risk-check', async (_req, res) => {
     return res.json({
       type: 'action',
       title: 'SolRisk Pre-Trade Guardrail Check',
-      description: `Live SOL price $${sol?.priceUsd || 0} | 24h Vol $${Math.round(sol?.volume24hUsd || 0).toLocaleString()} | $1,000 test order: ${check.allowed ? 'APPROVED' : 'BLOCKED'} (${check.metrics.estimatedSlippageBps} bps slippage).`,
+      description: `Live SOL price $${sol?.priceUsd || 0} | 24h Vol $${Math.round(sol?.volume24hUsd || 0).toLocaleString()} | $${amountUsd.toLocaleString('en-US')} order on a $10,000 account: ${check.allowed ? 'APPROVED' : 'BLOCKED'} (${check.metrics.estimatedSlippageBps} bps slippage).${check.allowed ? '' : ` ${check.reasons.join(' ')}`}`,
       label: 'Run Risk Audit',
       links: {
         actions: [

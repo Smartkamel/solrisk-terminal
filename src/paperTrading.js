@@ -6,18 +6,26 @@ const { evaluatePreTradeRisk } = require('./riskEngine');
 const { getSolanaMarkets } = require('./coingecko');
 
 const INITIAL_CASH_USD = 10_000;
+const MAX_ORDERS = 100;
 
-const paperAccount = {
-  cashUsd: INITIAL_CASH_USD,
-  limits: {
-    maxPositionPct: 25,
-    maxSlippageBps: 75,
-    minVolume24hUsd: 500_000,
-    maxVolatilityJumpPct: 35,
-  },
-  positions: {}, // keyed by coinId: { coinId, symbol, name, units, avgEntryUsd }
-  orders: [], // most recent first
-};
+function createPaperAccount() {
+  return {
+    cashUsd: INITIAL_CASH_USD,
+    limits: {
+      maxPositionPct: 25,
+      maxSlippageBps: 75,
+      minVolume24hUsd: 500_000,
+      maxVolatilityJumpPct: 35,
+    },
+    positions: {}, // keyed by coinId: { coinId, symbol, name, units, avgEntryUsd }
+    orders: [], // most recent first
+  };
+}
+
+function recordOrder(paperAccount, order) {
+  paperAccount.orders.unshift(order);
+  paperAccount.orders.length = Math.min(paperAccount.orders.length, MAX_ORDERS);
+}
 
 async function getLiveMarketsMap() {
   const { markets } = await getSolanaMarkets(30);
@@ -28,7 +36,7 @@ async function getLiveMarketsMap() {
   return { markets, map };
 }
 
-async function getPaperState() {
+async function getPaperState(paperAccount) {
   const { map } = await getLiveMarketsMap();
   const positions = [];
   let positionsValueUsd = 0;
@@ -73,7 +81,7 @@ async function getPaperState() {
   };
 }
 
-function updatePaperLimits(newLimits = {}) {
+function updatePaperLimits(paperAccount, newLimits = {}) {
   const next = { ...paperAccount.limits };
   if (Number.isFinite(Number(newLimits.maxPositionPct))) {
     next.maxPositionPct = Math.max(5, Math.min(100, Number(newLimits.maxPositionPct)));
@@ -88,7 +96,7 @@ function updatePaperLimits(newLimits = {}) {
   return { ...paperAccount.limits };
 }
 
-async function executePaperTrade({ coinId, side, notionalUsd }) {
+async function executePaperTrade(paperAccount, { coinId, side, notionalUsd }) {
   const cleanId = String(coinId || '').trim().toLowerCase();
   const cleanSide = String(side || '').trim().toLowerCase();
   const amountUsd = Number(notionalUsd);
@@ -104,7 +112,7 @@ async function executePaperTrade({ coinId, side, notionalUsd }) {
     throw new Error(`Market "${cleanId}" not found in active CoinGecko Solana markets.`);
   }
 
-  const stateBefore = await getPaperState();
+  const stateBefore = await getPaperState(paperAccount);
   const existingPos = paperAccount.positions[cleanId];
   const currentExposureUsd = existingPos ? existingPos.units * market.priceUsd : 0;
 
@@ -119,8 +127,8 @@ async function executePaperTrade({ coinId, side, notionalUsd }) {
       status: 'BLOCKED',
       reasons: [`Insufficient virtual USDC cash ($${stateBefore.cashUsd.toFixed(2)} available).`],
     };
-    paperAccount.orders.unshift(blockedOrder);
-    return { executed: false, order: blockedOrder, state: await getPaperState() };
+    recordOrder(paperAccount, blockedOrder);
+    return { executed: false, order: blockedOrder, state: await getPaperState(paperAccount) };
   }
 
   const riskCheck = evaluatePreTradeRisk({
@@ -145,8 +153,8 @@ async function executePaperTrade({ coinId, side, notionalUsd }) {
       reasons: riskCheck.reasons,
       metrics: riskCheck.metrics,
     };
-    paperAccount.orders.unshift(blockedOrder);
-    return { executed: false, order: blockedOrder, state: await getPaperState() };
+    recordOrder(paperAccount, blockedOrder);
+    return { executed: false, order: blockedOrder, state: await getPaperState(paperAccount) };
   }
 
   const slipRate = riskCheck.metrics.estimatedSlippageBps / 10000;
@@ -187,8 +195,8 @@ async function executePaperTrade({ coinId, side, notionalUsd }) {
       status: 'FILLED',
       warnings: riskCheck.warnings,
     };
-    paperAccount.orders.unshift(filledOrder);
-    return { executed: true, order: filledOrder, state: await getPaperState() };
+    recordOrder(paperAccount, filledOrder);
+    return { executed: true, order: filledOrder, state: await getPaperState(paperAccount) };
   }
 
   // Sell
@@ -216,22 +224,23 @@ async function executePaperTrade({ coinId, side, notionalUsd }) {
     status: 'FILLED',
     warnings: riskCheck.warnings,
   };
-  paperAccount.orders.unshift(filledOrder);
-  return { executed: true, order: filledOrder, state: await getPaperState() };
+  recordOrder(paperAccount, filledOrder);
+  return { executed: true, order: filledOrder, state: await getPaperState(paperAccount) };
 }
 
 function netUnitsOrZero(val) {
   return Number.isFinite(val) && val > 0 ? val : 0;
 }
 
-async function resetPaperAccount() {
+async function resetPaperAccount(paperAccount) {
   paperAccount.cashUsd = INITIAL_CASH_USD;
   paperAccount.positions = {};
   paperAccount.orders = [];
-  return getPaperState();
+  return getPaperState(paperAccount);
 }
 
 module.exports = {
+  createPaperAccount,
   getPaperState,
   updatePaperLimits,
   executePaperTrade,
